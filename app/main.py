@@ -1,9 +1,12 @@
+import asyncio
+import base64
 import hashlib
 import hmac
 import json
 import os
 import secrets
 import sqlite3
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -24,9 +27,13 @@ SUPERADMIN_USERNAME = os.getenv("SUPERADMIN_USERNAME", "admin")
 SUPERADMIN_PASSWORD = os.getenv("SUPERADMIN_PASSWORD", "ChangeMe123!")
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
 OLLAMA_DEFAULT_MODEL = os.getenv("OLLAMA_DEFAULT_MODEL", "qwen2.5:7b")
+GEMINI_API_KEY_ENV = os.getenv("GEMINI_API_KEY", "").strip()
+GEMINI_DEFAULT_MODEL = os.getenv("GEMINI_DEFAULT_MODEL", "gemini-3.5-flash-lite").strip()
 
 DB_PATH = BASE_DIR / "data" / "tehnyaimelda.sqlite3"
+UPLOAD_DIR = BASE_DIR / "data" / "uploads"
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title=APP_NAME)
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "app" / "static")), name="static")
@@ -35,6 +42,34 @@ templates = Jinja2Templates(directory=str(BASE_DIR / "app" / "templates"))
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+
+def cleanup_old_uploads(max_age_seconds: int = 86400) -> int:
+    now_ts = time.time()
+    deleted = 0
+    if not UPLOAD_DIR.exists():
+        return 0
+    for item in UPLOAD_DIR.iterdir():
+        if item.is_file():
+            try:
+                if (now_ts - item.stat().st_mtime) >= max_age_seconds:
+                    item.unlink(missing_ok=True)
+                    deleted += 1
+            except Exception:
+                pass
+    return deleted
+
+
+async def periodic_upload_cleanup() -> None:
+    while True:
+        cleanup_old_uploads(86400)
+        await asyncio.sleep(3600)
+
+
+@app.on_event("startup")
+async def on_startup() -> None:
+    cleanup_old_uploads(86400)
+    asyncio.create_task(periodic_upload_cleanup())
 
 
 def get_db() -> sqlite3.Connection:
@@ -80,6 +115,32 @@ def verify_session(token: str | None) -> dict | None:
         return None
 
 
+def get_setting(conn: sqlite3.Connection, key: str, default: str = "") -> str:
+    row = conn.execute("SELECT value FROM app_settings WHERE key = ?", (key,)).fetchone()
+    return row["value"] if row else default
+
+
+def set_setting(conn: sqlite3.Connection, key: str, value: str) -> None:
+    conn.execute(
+        "INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?) "
+        "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+        (key, value, now_iso()),
+    )
+
+
+def get_ai_config() -> dict:
+    conn = get_db()
+    try:
+        return {
+            "routing_mode": get_setting(conn, "routing_mode", "auto"),
+            "gemini_api_key": get_setting(conn, "gemini_api_key", GEMINI_API_KEY_ENV).strip(),
+            "gemini_model": get_setting(conn, "gemini_model", GEMINI_DEFAULT_MODEL).strip() or GEMINI_DEFAULT_MODEL,
+            "ollama_model": get_setting(conn, "ollama_model", OLLAMA_DEFAULT_MODEL).strip() or OLLAMA_DEFAULT_MODEL,
+        }
+    finally:
+        conn.close()
+
+
 def init_db() -> None:
     conn = get_db()
     try:
@@ -107,6 +168,12 @@ def init_db() -> None:
                 created_at TEXT NOT NULL,
                 FOREIGN KEY (user_id) REFERENCES users (id)
             );
+
+            CREATE TABLE IF NOT EXISTS app_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
             """
         )
         existing = conn.execute("SELECT COUNT(*) AS cnt FROM users").fetchone()
@@ -115,6 +182,14 @@ def init_db() -> None:
                 "INSERT INTO users (username, password_hash, role, is_active, created_at) VALUES (?, ?, 'superadmin', 1, ?)",
                 (SUPERADMIN_USERNAME, hash_password(SUPERADMIN_PASSWORD), now_iso()),
             )
+        if not get_setting(conn, "routing_mode"):
+            set_setting(conn, "routing_mode", "auto")
+        if not get_setting(conn, "gemini_model"):
+            set_setting(conn, "gemini_model", GEMINI_DEFAULT_MODEL)
+        if not get_setting(conn, "ollama_model"):
+            set_setting(conn, "ollama_model", OLLAMA_DEFAULT_MODEL)
+        if GEMINI_API_KEY_ENV and not get_setting(conn, "gemini_api_key"):
+            set_setting(conn, "gemini_api_key", GEMINI_API_KEY_ENV)
         conn.commit()
     finally:
         conn.close()
@@ -141,6 +216,171 @@ def get_current_user(request: Request) -> dict | None:
         conn.close()
 
 
+def parse_model_list(raw_models: str | list | None) -> list[str]:
+    if not raw_models:
+        return []
+    if isinstance(raw_models, list):
+        return [str(m).strip() for m in raw_models if str(m).strip()]
+    text = str(raw_models).strip()
+    if not text or text in ("auto", "default"):
+        return []
+    if text.startswith("["):
+        try:
+            arr = json.loads(text)
+            if isinstance(arr, list):
+                return [str(m).strip() for m in arr if str(m).strip()]
+        except Exception:
+            pass
+    return [part.strip() for part in text.split(",") if part.strip()]
+
+
+def save_temp_image(image_data_url: str) -> tuple[str, str]:
+    if "," not in image_data_url or not image_data_url.startswith("data:image/"):
+        raise ValueError("Format gambar tidak valid.")
+    header, b64_data = image_data_url.split(",", 1)
+    mime_type = header.removeprefix("data:").split(";")[0].strip().lower()
+    ext_map = {
+        "image/jpeg": ".jpg",
+        "image/jpg": ".jpg",
+        "image/png": ".png",
+        "image/webp": ".webp",
+        "image/gif": ".gif",
+    }
+    ext = ext_map.get(mime_type, ".png")
+    raw_bytes = base64.b64decode(b64_data)
+    if len(raw_bytes) > 8 * 1024 * 1024:
+        raise ValueError("Ukuran gambar maksimal 8 MB.")
+    fname = f"{int(time.time())}_{secrets.token_hex(8)}{ext}"
+    (UPLOAD_DIR / fname).write_bytes(raw_bytes)
+    return mime_type, b64_data
+
+
+async def call_gemini(api_key: str, model: str, messages: list[dict], image_payload: tuple[str, str] | None = None) -> str:
+    if not api_key:
+        raise RuntimeError("Token Google AI Studio belum diisi.")
+
+    system_parts = []
+    contents = []
+    for idx, msg in enumerate(messages):
+        role = msg.get("role", "user")
+        content = (msg.get("content") or "").strip()
+        if role == "system":
+            if content:
+                system_parts.append(content)
+            continue
+        gemini_role = "model" if role == "assistant" else "user"
+        parts = []
+        if content:
+            parts.append({"text": content})
+        if image_payload and idx == len(messages) - 1 and gemini_role == "user":
+            mime_type, b64_data = image_payload
+            parts.append({"inlineData": {"mimeType": mime_type, "data": b64_data}})
+        if parts:
+            contents.append({"role": gemini_role, "parts": parts})
+
+    if not contents:
+        contents.append({"role": "user", "parts": [{"text": "Halo"}]})
+
+    payload: dict = {"contents": contents}
+    if system_parts:
+        payload["systemInstruction"] = {"parts": [{"text": "\n\n".join(system_parts)}]}
+
+    clean_model = model.removeprefix("gemini:").removeprefix("models/")
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent"
+
+    async with httpx.AsyncClient(timeout=httpx.Timeout(connect=15.0, read=90.0, write=30.0, pool=15.0)) as client:
+        r = await client.post(url, params={"key": api_key}, json=payload)
+        if r.status_code != 200:
+            err_detail = r.text[:300]
+            try:
+                err_json = r.json()
+                err_detail = (err_json.get("error") or {}).get("message", err_detail)
+            except Exception:
+                pass
+            raise RuntimeError(f"HTTP {r.status_code}: {err_detail}")
+        data = r.json()
+        candidates = data.get("candidates") or []
+        if not candidates:
+            raise RuntimeError("Respons Gemini kosong.")
+        parts = ((candidates[0].get("content") or {}).get("parts")) or []
+        reply = "".join(p.get("text", "") for p in parts).strip()
+        if not reply:
+            raise RuntimeError("Teks jawaban Gemini kosong.")
+        return reply
+
+
+async def call_ollama(model: str, messages: list[dict], image_payload: tuple[str, str] | None = None) -> str:
+    clean_model = model.removeprefix("ollama:")
+    ollama_msgs = []
+    for idx, m in enumerate(messages):
+        item = {"role": m.get("role", "user"), "content": m.get("content") or ""}
+        if image_payload and idx == len(messages) - 1 and item["role"] == "user":
+            item["images"] = [image_payload[1]]
+        ollama_msgs.append(item)
+
+    timeout = httpx.Timeout(connect=10.0, read=300.0, write=30.0, pool=10.0)
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        r = await client.post(
+            f"{OLLAMA_BASE_URL}/api/chat",
+            json={"model": clean_model, "messages": ollama_msgs, "stream": False},
+        )
+        r.raise_for_status()
+        data = r.json()
+        return ((data.get("message") or {}).get("content") or "").strip()
+
+
+async def run_model_chain(
+    model_chain: list[str],
+    messages: list[dict],
+    image_payload: tuple[str, str] | None = None,
+) -> dict:
+    cfg = get_ai_config()
+    errors = []
+    for index, target in enumerate(model_chain):
+        try:
+            if target.startswith("gemini:"):
+                reply = await call_gemini(cfg["gemini_api_key"], target, messages, image_payload=image_payload)
+                provider = "google_ai_studio"
+            else:
+                ollama_target = target if target.startswith("ollama:") else f"ollama:{target}"
+                reply = await call_ollama(ollama_target, messages, image_payload=image_payload)
+                target = ollama_target
+                provider = "ollama_vps"
+            return {
+                "reply": reply,
+                "provider": provider,
+                "model": target,
+                "fallback": index > 0,
+                "fallback_reason": " | ".join(errors) if index > 0 else None,
+            }
+        except Exception as exc:
+            errors.append(f"{target} -> {type(exc).__name__}: {exc}")
+
+    raise RuntimeError("Semua model gagal merespons: " + " ; ".join(errors))
+
+
+async def generate_hybrid_reply(
+    messages: list[dict],
+    requested_model: str | list | None = None,
+    mode_override: str | None = None,
+    image_payload: tuple[str, str] | None = None,
+) -> dict:
+    cfg = get_ai_config()
+    chain = parse_model_list(requested_model)
+    if chain:
+        return await run_model_chain(chain, messages, image_payload=image_payload)
+
+    mode = (mode_override or cfg["routing_mode"] or "auto").strip().lower()
+    gemini_target = f"gemini:{cfg['gemini_model']}"
+    ollama_target = f"ollama:{cfg['ollama_model']}"
+
+    if mode == "gemini":
+        return await run_model_chain([gemini_target], messages, image_payload=image_payload)
+    if mode == "ollama":
+        return await run_model_chain([ollama_target], messages, image_payload=image_payload)
+    return await run_model_chain([gemini_target, ollama_target], messages, image_payload=image_payload)
+
+
 @app.get("/health")
 def health():
     return {"status": "ok", "app": APP_NAME}
@@ -150,7 +390,7 @@ def health():
 def login_page(request: Request):
     if get_current_user(request):
         return RedirectResponse(url="/", status_code=302)
-    return templates.TemplateResponse("login.html", {"request": request, "app_name": APP_NAME})
+    return templates.TemplateResponse(request, "login.html", {"app_name": APP_NAME})
 
 
 @app.post("/api/auth/login")
@@ -199,27 +439,92 @@ def dashboard_page(request: Request):
     user = get_current_user(request)
     if not user:
         return RedirectResponse(url="/login", status_code=302)
+    cfg = get_ai_config()
     return templates.TemplateResponse(
+        request,
         "dashboard.html",
-        {"request": request, "user": user, "default_model": OLLAMA_DEFAULT_MODEL},
+        {"user": user, "default_model": cfg["ollama_model"], "ai_config": cfg},
     )
+
+
+@app.get("/api/settings/ai")
+def api_get_ai_settings(request: Request):
+    user = get_current_user(request)
+    if not user:
+        return JSONResponse({"ok": False, "error": "Unauthorized"}, status_code=401)
+    cfg = get_ai_config()
+    raw_key = cfg["gemini_api_key"]
+    masked = f"{raw_key[:6]}...{raw_key[-4:]}" if len(raw_key) > 12 else ("Sudah diatur" if raw_key else "")
+    return {
+        "ok": True,
+        "routing_mode": cfg["routing_mode"],
+        "gemini_model": cfg["gemini_model"],
+        "ollama_model": cfg["ollama_model"],
+        "has_gemini_key": bool(raw_key),
+        "gemini_key_masked": masked,
+    }
+
+
+@app.post("/api/settings/ai")
+async def api_save_ai_settings(request: Request):
+    user = get_current_user(request)
+    if not user or user["role"] != "superadmin":
+        return JSONResponse({"ok": False, "error": "Hanya superadmin yang dapat mengubah pengaturan AI."}, status_code=403)
+    body = await request.json()
+    routing_mode = (body.get("routing_mode") or "auto").strip().lower()
+    if routing_mode not in ("auto", "gemini", "ollama"):
+        routing_mode = "auto"
+    gemini_model = (body.get("gemini_model") or GEMINI_DEFAULT_MODEL).strip()
+    ollama_model = (body.get("ollama_model") or OLLAMA_DEFAULT_MODEL).strip()
+    gemini_api_key = body.get("gemini_api_key")
+
+    conn = get_db()
+    try:
+        set_setting(conn, "routing_mode", routing_mode)
+        if gemini_model:
+            set_setting(conn, "gemini_model", gemini_model)
+        if ollama_model:
+            set_setting(conn, "ollama_model", ollama_model)
+        if gemini_api_key is not None and gemini_api_key.strip() != "__KEEP__":
+            set_setting(conn, "gemini_api_key", gemini_api_key.strip())
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {"ok": True, "routing_mode": routing_mode, "gemini_model": gemini_model, "ollama_model": ollama_model}
 
 
 @app.get("/api/models")
 async def api_models(request: Request):
     if not get_current_user(request):
         return JSONResponse({"ok": False, "error": "Unauthorized"}, status_code=401)
+    cfg = get_ai_config()
+    ollama_names = []
     try:
         async with httpx.AsyncClient(timeout=8.0) as client:
             r = await client.get(f"{OLLAMA_BASE_URL}/api/tags")
             r.raise_for_status()
             data = r.json()
-            names = [m.get("name") for m in data.get("models", []) if m.get("name")]
-            if OLLAMA_DEFAULT_MODEL not in names:
-                names.insert(0, OLLAMA_DEFAULT_MODEL)
-            return {"ok": True, "models": names}
+            ollama_names = [m.get("name") for m in data.get("models", []) if m.get("name")]
     except Exception:
-        return {"ok": True, "models": [OLLAMA_DEFAULT_MODEL]}
+        pass
+    if cfg["ollama_model"] not in ollama_names:
+        ollama_names.insert(0, cfg["ollama_model"])
+
+    selectable = [
+        f"gemini:{cfg['gemini_model']}",
+        "gemini:gemini-3.5-flash-lite",
+        "gemini:gemini-3.8-flash",
+    ] + [f"ollama:{m}" for m in ollama_names]
+    unique_selectable = list(dict.fromkeys(selectable))
+
+    chat_models = ["auto"] + unique_selectable
+    return {
+        "ok": True,
+        "models": chat_models,
+        "selectable_models": unique_selectable,
+        "routing_mode": cfg["routing_mode"],
+    }
 
 
 @app.post("/api/consult")
@@ -227,29 +532,109 @@ async def api_consult(request: Request):
     if not get_current_user(request):
         return JSONResponse({"ok": False, "error": "Unauthorized"}, status_code=401)
     body = await request.json()
-    model = (body.get("model") or OLLAMA_DEFAULT_MODEL).strip()
+    selected_model = (body.get("model") or "").strip()
+    mode_override = (body.get("mode") or "").strip() or None
+    if selected_model == "auto":
+        mode_override = "auto"
+        selected_model = ""
     system_prompt = (body.get("system_prompt") or "").strip()
     prompt = (body.get("prompt") or "").strip()
-    if not prompt:
-        return JSONResponse({"ok": False, "error": "Pesan konsultasi tidak boleh kosong."}, status_code=400)
+    image_data_url = (body.get("image") or "").strip()
 
+    if not prompt and not image_data_url:
+        return JSONResponse({"ok": False, "error": "Tulis pertanyaan atau unggah gambar terlebih dahulu."}, status_code=400)
+
+    image_payload = None
+    if image_data_url:
+        try:
+            image_payload = save_temp_image(image_data_url)
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+
+    history_in = body.get("history") if isinstance(body.get("history"), list) else []
     messages = []
     if system_prompt:
         messages.append({"role": "system", "content": system_prompt})
-    messages.append({"role": "user", "content": prompt})
+    for item in history_in[-8:]:
+        r = item.get("role")
+        c = (item.get("content") or "").strip()
+        if r in ("user", "assistant") and c:
+            messages.append({"role": r, "content": c})
+    messages.append({"role": "user", "content": prompt or "Tolong jelaskan dan analisis gambar ini secara detail."})
 
     try:
-        async with httpx.AsyncClient(timeout=120.0) as client:
-            r = await client.post(
-                f"{OLLAMA_BASE_URL}/api/chat",
-                json={"model": model, "messages": messages, "stream": False},
-            )
-            r.raise_for_status()
-            data = r.json()
-            reply = (data.get("message") or {}).get("content", "")
-            return {"ok": True, "model": model, "reply": reply}
+        result = await generate_hybrid_reply(
+            messages,
+            requested_model=selected_model,
+            mode_override=mode_override,
+            image_payload=image_payload,
+        )
+        label = result["model"]
+        if result.get("fallback"):
+            label = f"{label} (fallback otomatis)"
+        return {"ok": True, "model": label, "provider": result["provider"], "reply": result["reply"]}
     except Exception as exc:
-        return JSONResponse({"ok": False, "error": f"Gagal terhubung ke Ollama: {exc}"}, status_code=502)
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
+
+
+@app.post("/v1/chat/completions")
+async def openai_compatible_chat(request: Request):
+    auth_header = request.headers.get("Authorization", "")
+    token = auth_header.removeprefix("Bearer ").strip() if auth_header.startswith("Bearer ") else ""
+    if not token:
+        return JSONResponse({"error": {"message": "Missing Bearer API key"}}, status_code=401)
+
+    conn = get_db()
+    try:
+        key_row = conn.execute(
+            "SELECT id, model_name, is_active FROM project_keys WHERE api_key = ?",
+            (token,),
+        ).fetchone()
+        if not key_row or not key_row["is_active"]:
+            return JSONResponse({"error": {"message": "Invalid or inactive API key"}}, status_code=401)
+        conn.execute(
+            "UPDATE project_keys SET request_count = request_count + 1, last_used_at = ? WHERE id = ?",
+            (now_iso(), key_row["id"]),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    body = await request.json()
+    messages = body.get("messages") or []
+    key_models = parse_model_list(key_row["model_name"])
+    req_model = key_models if key_models else (body.get("model") or "").strip()
+
+    try:
+        result = await generate_hybrid_reply(messages, requested_model=req_model)
+        return {
+            "id": f"chatcmpl-{secrets.token_hex(12)}",
+            "object": "chat.completion",
+            "created": int(time.time()),
+            "model": result["model"],
+            "choices": [
+                {
+                    "index": 0,
+                    "message": {"role": "assistant", "content": result["reply"]},
+                    "finish_reason": "stop",
+                }
+            ],
+        }
+    except Exception as exc:
+        return JSONResponse({"error": {"message": str(exc)}}, status_code=502)
+
+
+@app.get("/v1/models")
+async def openai_compatible_models(request: Request):
+    cfg = get_ai_config()
+    return {
+        "object": "list",
+        "data": [
+            {"id": "auto", "object": "model", "owned_by": APP_NAME},
+            {"id": f"gemini:{cfg['gemini_model']}", "object": "model", "owned_by": "google_ai_studio"},
+            {"id": f"ollama:{cfg['ollama_model']}", "object": "model", "owned_by": "ollama_vps"},
+        ],
+    }
 
 
 @app.get("/api/keys")
@@ -282,11 +667,14 @@ async def api_create_key(request: Request):
         return JSONResponse({"ok": False, "error": "Unauthorized"}, status_code=401)
     body = await request.json()
     project_name = (body.get("project_name") or "").strip()
-    model_name = (body.get("model_name") or OLLAMA_DEFAULT_MODEL).strip()
+    selected_models = parse_model_list(body.get("models") or body.get("model_name"))
     notes = (body.get("notes") or "").strip()
     if not project_name:
         return JSONResponse({"ok": False, "error": "Nama proyek wajib diisi."}, status_code=400)
+    if not selected_models:
+        return JSONResponse({"ok": False, "error": "Pilih minimal 1 model AI untuk API Key ini."}, status_code=400)
 
+    model_stored = ",".join(selected_models)
     api_key = f"tny_{secrets.token_urlsafe(24)}"
     created_at = now_iso()
     conn = get_db()
@@ -294,13 +682,13 @@ async def api_create_key(request: Request):
         conn.execute(
             "INSERT INTO project_keys (user_id, project_name, api_key, model_name, notes, is_active, created_at) "
             "VALUES (?, ?, ?, ?, ?, 1, ?)",
-            (user["id"], project_name, api_key, model_name, notes, created_at),
+            (user["id"], project_name, api_key, model_stored, notes, created_at),
         )
         conn.commit()
     finally:
         conn.close()
 
-    return {"ok": True, "project_name": project_name, "api_key": api_key, "model_name": model_name}
+    return {"ok": True, "project_name": project_name, "api_key": api_key, "model_name": model_stored}
 
 
 @app.get("/api/users")

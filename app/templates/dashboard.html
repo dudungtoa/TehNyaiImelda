@@ -3,15 +3,203 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TehNyaiImelda — Konsultasi & Pusat Kendali LLM</title>
+  <title>TehNyaiImelda — Konsultasi &amp; Pusat Kendali LLM</title>
   <link rel="stylesheet" href="/static/app.css" />
+  <style>
+    .hub-shell {
+      display: grid;
+      grid-template-columns: 230px minmax(0, 1fr);
+      gap: 18px;
+      align-items: start;
+    }
+    .side-nav {
+      position: sticky;
+      top: 76px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 12px;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      font-size: 0.92rem;
+      cursor: pointer;
+    }
+    .nav-item:hover {
+      background: rgba(148, 163, 184, 0.12);
+    }
+    .nav-item.active {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: rgba(56, 189, 248, 0.45);
+      font-weight: 600;
+    }
+    .menu-pane {
+      display: none;
+    }
+    .menu-pane.active {
+      display: block;
+    }
+    .chat-studio {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .chat-toolbar {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: space-between;
+    }
+    .chat-stream {
+      min-height: 360px;
+      max-height: 54vh;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 14px;
+      border-radius: 14px;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+    }
+    .bubble {
+      max-width: 82%;
+      padding: 11px 14px;
+      border-radius: 14px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .bubble-user {
+      align-self: flex-end;
+      background: rgba(56, 189, 248, 0.2);
+      border: 1px solid rgba(56, 189, 248, 0.38);
+    }
+    .bubble-assistant {
+      align-self: flex-start;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      width: 100%;
+      max-width: 92%;
+    }
+    .bubble-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.74rem;
+      opacity: 0.78;
+      margin-bottom: 6px;
+    }
+    .copy-mini-btn {
+      padding: 2px 8px;
+      font-size: 0.72rem;
+      border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      background: transparent;
+      color: inherit;
+      cursor: pointer;
+    }
+    .composer-box {
+      border-radius: 16px;
+      padding: 10px 12px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .composer-row {
+      display: flex;
+      gap: 8px;
+      align-items: flex-end;
+    }
+    .composer-row textarea {
+      flex: 1;
+      min-height: 44px;
+      max-height: 140px;
+      resize: vertical;
+    }
+    .model-checklist {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 10px;
+      padding: 10px 12px;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    .model-check-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.9rem;
+      cursor: pointer;
+      margin: 0;
+    }
+    .model-check-item input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      margin: 0;
+      accent-color: #38bdf8;
+    }
+    .img-preview-bar {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(30, 41, 59, 0.8);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .img-preview-bar img {
+      width: 52px;
+      height: 52px;
+      object-fit: cover;
+      border-radius: 8px;
+    }
+    .bubble img.chat-thumb {
+      display: block;
+      max-width: 240px;
+      max-height: 240px;
+      border-radius: 8px;
+      margin-bottom: 8px;
+    }
+    @media (max-width: 860px) {
+      .hub-shell {
+        grid-template-columns: 1fr;
+      }
+      .side-nav {
+        position: static;
+        flex-direction: row;
+        overflow-x: auto;
+      }
+      .nav-item {
+        width: auto;
+        white-space: nowrap;
+      }
+    }
+  </style>
 </head>
 <body data-role="{{ user.role }}">
   <header class="topbar">
     <div class="topbar-inner">
       <div>
         <span class="brand-badge" style="margin:0 8px 0 0;">TehNyaiImelda</span>
-        <strong>Ruang Konsultasi &amp; API Key Manager</strong>
+        <strong>Pusat Konsultasi &amp; Routing AI</strong>
       </div>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
         <span class="pill {{ 'pill-admin' if user.role == 'superadmin' else 'pill-active' }}">
@@ -23,128 +211,218 @@
   </header>
 
   <main class="container">
-    <div class="grid-2">
-      <!-- 1. Ruang Konsultasi Teh Nyai Imelda -->
-      <section class="card">
-        <h2>Konsultasi dengan Teh Nyai Imelda</h2>
-        <p class="muted">Diskusi langsung dengan model lokal di VPS sebelum atau saat mengintegrasikan ke proyek.</p>
+    <div class="hub-shell">
+      <aside class="card side-nav" aria-label="Menu Utama">
+        <button class="nav-item active" data-tab="consult" type="button">Konsultasi</button>
+        <button class="nav-item" data-tab="keys" type="button">API Keys</button>
+        {% if user.role == 'superadmin' %}
+        <button class="nav-item" data-tab="settings" type="button">Pengaturan AI</button>
+        <button class="nav-item" data-tab="users" type="button">Pengguna</button>
+        {% endif %}
+      </aside>
 
-        <div class="field">
-          <label for="chatModel">Model Aktif</label>
-          <select id="chatModel">
-            <option value="{{ default_model }}">{{ default_model }}</option>
-          </select>
-        </div>
-
-        <div class="field">
-          <label for="systemPrompt">System Prompt Konsultasi</label>
-          <textarea id="systemPrompt" rows="2">Anda adalah Teh Nyai Imelda, asisten konsultasi yang bijak, terstruktur, jelas, dan solutif dalam Bahasa Indonesia.</textarea>
-        </div>
-
-        <div id="chatBox" class="chat-box">
-          <div class="msg msg-assistant">Assalamualaikum. Saya Teh Nyai Imelda. Ada hal apa yang ingin kita diskusikan atau rancang hari ini?</div>
-        </div>
-
-        <form id="chatForm" style="display:flex;gap:8px;">
-          <input id="chatInput" type="text" placeholder="Tulis pertanyaan atau konsultasi Anda..." required />
-          <button id="chatSendBtn" class="btn" type="submit">Kirim</button>
-        </form>
-      </section>
-
-      <!-- 2. Buat & Atur API Key Proyek -->
-      <section class="card">
-        <h2>Buat API Key &amp; Koneksi Proyek</h2>
-        <p class="muted">Siapkan kunci akses terpisah untuk tiap proyek yang akan terhubung ke otak LLM lokal ini.</p>
-
-        <div id="keyNotice" style="display:none;"></div>
-
-        <form id="createKeyForm">
-          <div class="field">
-            <label for="projectName">Nama Proyek</label>
-            <input id="projectName" type="text" placeholder="Contoh: NgeditKangToa / VSCode-Dev" required />
+      <div>
+        <!-- MENU 1: KONSULTASI ALA CHAT MODERN -->
+        <section id="pane-consult" class="card menu-pane active">
+          <div class="chat-toolbar" style="margin-bottom:10px;">
+            <div>
+              <h2 style="margin:0;">Konsultasi dengan Teh Nyai Imelda</h2>
+              <p class="muted" style="margin:2px 0 0;">Mendukung teks &amp; gambar (upload atau Ctrl+V; file gambar otomatis terhapus setelah 24 jam).</p>
+            </div>
+            <button id="newChatBtn" class="btn btn-secondary" type="button">Chat Baru</button>
           </div>
-          <div class="field">
-            <label for="projectModel">Model Bawaan Proyek</label>
-            <input id="projectModel" type="text" value="{{ default_model }}" required />
+
+          <div class="grid-2" style="margin-bottom:12px;">
+            <div class="field" style="margin:0;">
+              <label for="chatModel">Model / Mode Aktif</label>
+              <select id="chatModel">
+                <option value="auto">auto</option>
+                <option value="{{ default_model }}">{{ default_model }}</option>
+              </select>
+            </div>
+            <div class="field" style="margin:0;">
+              <label for="systemPrompt">System Prompt</label>
+              <input id="systemPrompt" type="text" value="Anda adalah Teh Nyai Imelda, asisten konsultasi yang bijak, terstruktur, jelas, dan solutif dalam Bahasa Indonesia." />
+            </div>
           </div>
-          <div class="field">
-            <label for="projectNotes">Catatan Koneksi / Endpoint</label>
-            <input id="projectNotes" type="text" placeholder="Contoh: Dipakai untuk auto-edit & caption" />
+
+          <div class="chat-studio">
+            <div id="chatBox" class="chat-stream">
+              <div class="bubble bubble-assistant">
+                <div class="bubble-meta"><span>Teh Nyai Imelda</span></div>
+                <div>Assalamualaikum. Saya Teh Nyai Imelda. Silakan tulis pertanyaan atau tempel (Ctrl+V) gambar untuk kita diskusikan.</div>
+              </div>
+            </div>
+
+            <div id="imgPreviewBar" class="img-preview-bar">
+              <img id="imgPreviewThumb" src="" alt="Preview" />
+              <div style="flex:1;font-size:0.82rem;">
+                <div id="imgPreviewName">gambar.jpg</div>
+                <div class="muted" style="margin:0;font-size:0.75rem;">Otomatis terhapus dari server dalam 24 jam</div>
+              </div>
+              <button id="clearImgBtn" class="btn btn-secondary" type="button" style="padding:4px 10px;font-size:0.8rem;">Hapus</button>
+            </div>
+
+            <form id="chatForm" class="composer-box">
+              <input id="chatImageInput" type="file" accept="image/*" style="display:none;" />
+              <div class="composer-row">
+                <button id="pickImgBtn" class="btn btn-secondary" type="button" title="Lampirkan Gambar">+ Gambar</button>
+                <textarea id="chatInput" rows="2" placeholder="Tanya Teh Nyai Imelda atau paste gambar (Ctrl+V)... Enter untuk kirim, Shift+Enter baris baru"></textarea>
+                <button id="chatSendBtn" class="btn" type="submit">Kirim</button>
+              </div>
+            </form>
           </div>
-          <button id="createKeyBtn" class="btn" type="submit">Generate API Key</button>
-        </form>
-      </section>
+        </section>
+
+        <!-- MENU 2: API KEYS & PEMANTAUAN PROYEK -->
+        <section id="pane-keys" class="card menu-pane">
+          <h2>Buat API Key &amp; Multi-Model Fallback</h2>
+          <p class="muted">Centang <strong>1 model</strong> untuk mode khusus 1 model, atau centang <strong>lebih dari 1 model</strong> agar otomatis pindah ke model berikutnya saat limit/error.</p>
+
+          <div id="keyNotice" style="display:none;"></div>
+
+          <form id="createKeyForm" style="margin-bottom:22px;">
+            <div class="grid-2">
+              <div class="field">
+                <label for="projectName">Nama Proyek</label>
+                <input id="projectName" type="text" placeholder="Contoh: VSCode-Dev / NgeditKangToa" required />
+              </div>
+              <div class="field">
+                <label for="projectNotes">Catatan / Endpoint</label>
+                <input id="projectNotes" type="text" placeholder="Base URL: https://tehnyaimelda.kangtoaproject.cloud/v1" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label>Pilih Model AI (Bisa 1 atau Multi-Model Fallback)</label>
+              <div id="projectModelChecklist" class="model-checklist">
+                <label class="model-check-item">
+                  <input type="checkbox" name="projectModels" value="gemini:gemini-3.5-flash-lite" checked />
+                  <span>gemini:gemini-3.5-flash-lite</span>
+                </label>
+                <label class="model-check-item">
+                  <input type="checkbox" name="projectModels" value="ollama:{{ default_model }}" checked />
+                  <span>ollama:{{ default_model }}</span>
+                </label>
+              </div>
+              <div id="projectModelSummary" class="muted" style="margin:6px 0 0;font-size:0.82rem;">
+                Mode: Multi-model fallback otomatis (2 model dipilih)
+              </div>
+            </div>
+
+            <button id="createKeyBtn" class="btn" type="submit">Generate API Key</button>
+          </form>
+
+          <h3 style="margin-top:0;">Pemantauan Proyek Terhubung</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Proyek</th>
+                  <th>API Key</th>
+                  <th>Urutan Model</th>
+                  <th>Request</th>
+                  <th>Terakhir Dipakai</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="keysTbody">
+                <tr><td colspan="6">Memuat data proyek...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {% if user.role == 'superadmin' %}
+        <!-- MENU 3: PENGATURAN AI & TOKEN GOOGLE AI STUDIO -->
+        <section id="pane-settings" class="card menu-pane">
+          <h2>Pengaturan Mode AI &amp; Token Google AI Studio</h2>
+          <p class="muted">Atur token Google AI Studio, model utama, dan model cadangan Ollama di VPS.</p>
+
+          <div id="aiNotice" style="display:none;"></div>
+
+          <form id="aiSettingsForm" class="grid-2">
+            <div class="field" style="margin:0;">
+              <label for="routingMode">Mode Routing Bawaan</label>
+              <select id="routingMode">
+                <option value="auto">auto (Google AI Studio Utama &rarr; Fallback Ollama VPS)</option>
+                <option value="gemini">gemini (Hanya Google AI Studio)</option>
+                <option value="ollama">ollama (Hanya Ollama Lokal VPS)</option>
+              </select>
+            </div>
+
+            <div class="field" style="margin:0;">
+              <label for="geminiApiKey">Token API Google AI Studio (Gemini)</label>
+              <input id="geminiApiKey" type="password" placeholder="AIza... (kosongkan jika tidak ingin mengubah)" />
+              <div id="geminiKeyHint" class="muted" style="margin:4px 0 0;font-size:0.8rem;">Memeriksa status token...</div>
+            </div>
+
+            <div class="field" style="margin:0;">
+              <label for="geminiModel">Model Google AI Studio</label>
+              <input id="geminiModel" type="text" value="gemini-3.5-flash-lite" required />
+            </div>
+
+            <div class="field" style="margin:0;">
+              <label for="ollamaModel">Model Cadangan / Lokal Ollama</label>
+              <input id="ollamaModel" type="text" value="{{ default_model }}" required />
+            </div>
+
+            <div style="grid-column:1 / -1;display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px;">
+              <button id="saveAiBtn" class="btn" type="submit">Simpan Pengaturan AI</button>
+              <span class="muted" style="margin:0;font-size:0.82rem;">
+                Endpoint OpenAI-compatible: <span class="code-key">https://tehnyaimelda.kangtoaproject.cloud/v1</span>
+              </span>
+            </div>
+          </form>
+        </section>
+
+        <!-- MENU 4: MANAJEMEN AKUN PENGGUNA -->
+        <section id="pane-users" class="card menu-pane">
+          <h2>Manajemen Akun Pengguna (Superadmin)</h2>
+          <p class="muted">Buat akun baru untuk pengguna yang diizinkan mengakses panel TehNyaiImelda.</p>
+
+          <div id="userNotice" style="display:none;"></div>
+
+          <form id="createUserForm" class="grid-2" style="margin-bottom:16px;">
+            <div class="field" style="margin:0;">
+              <label for="newUsername">Username Baru</label>
+              <input id="newUsername" type="text" required />
+            </div>
+            <div class="field" style="margin:0;">
+              <label for="newPassword">Password Awal</label>
+              <input id="newPassword" type="password" minlength="6" required />
+            </div>
+            <div class="field" style="margin:0;">
+              <label for="newRole">Role</label>
+              <select id="newRole">
+                <option value="user">user</option>
+                <option value="superadmin">superadmin</option>
+              </select>
+            </div>
+            <div style="display:flex;align-items:flex-end;">
+              <button id="createUserBtn" class="btn" type="submit">Buat Akun</button>
+            </div>
+          </form>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Username</th>
+                  <th>Role</th>
+                  <th>Dibuat</th>
+                </tr>
+              </thead>
+              <tbody id="usersTbody">
+                <tr><td colspan="4">Memuat daftar pengguna...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+        {% endif %}
+      </div>
     </div>
-
-    <!-- 3. Pemantauan Proyek Terhubung -->
-    <section class="card" style="margin-bottom:18px;">
-      <h2>Pemantauan Proyek Terhubung</h2>
-      <p class="muted">Pantau API Key proyek, model yang dipakai, total request, dan aktivitas terakhir.</p>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Proyek</th>
-              <th>API Key</th>
-              <th>Model</th>
-              <th>Request</th>
-              <th>Terakhir Dipakai</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody id="keysTbody">
-            <tr><td colspan="6">Memuat data proyek...</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- 4. Manajemen Akun Pengguna (Khusus Superadmin) -->
-    {% if user.role == 'superadmin' %}
-    <section class="card">
-      <h2>Manajemen Akun Pengguna (Superadmin)</h2>
-      <p class="muted">Buat akun baru untuk pengguna yang Anda izinkan mengakses panel TehNyaiImelda.</p>
-
-      <div id="userNotice" style="display:none;"></div>
-
-      <form id="createUserForm" class="grid-2" style="margin-bottom:14px;">
-        <div class="field" style="margin:0;">
-          <label for="newUsername">Username Baru</label>
-          <input id="newUsername" type="text" required />
-        </div>
-        <div class="field" style="margin:0;">
-          <label for="newPassword">Password Awal</label>
-          <input id="newPassword" type="password" minlength="6" required />
-        </div>
-        <div class="field" style="margin:0;">
-          <label for="newRole">Role</label>
-          <select id="newRole">
-            <option value="user">user</option>
-            <option value="superadmin">superadmin</option>
-          </select>
-        </div>
-        <div style="display:flex;align-items:flex-end;">
-          <button id="createUserBtn" class="btn" type="submit">Buat Akun</button>
-        </div>
-      </form>
-
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>Username</th>
-              <th>Role</th>
-              <th>Dibuat</th>
-            </tr>
-          </thead>
-          <tbody id="usersTbody">
-            <tr><td colspan="4">Memuat daftar pengguna...</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-    {% endif %}
   </main>
 
   <script src="/static/app.js"></script>
@@ -155,14 +433,22 @@
       const chatForm = document.getElementById("chatForm");
       const chatInput = document.getElementById("chatInput");
       const chatSendBtn = document.getElementById("chatSendBtn");
+      const chatImageInput = document.getElementById("chatImageInput");
+      const imgPreviewBar = document.getElementById("imgPreviewBar");
+      const imgPreviewThumb = document.getElementById("imgPreviewThumb");
+      const imgPreviewName = document.getElementById("imgPreviewName");
 
-      function appendMsg(role, text) {
-        const div = document.createElement("div");
-        div.className = `msg ${role === "user" ? "msg-user" : "msg-assistant"}`;
-        div.textContent = text;
-        chatBox.appendChild(div);
-        chatBox.scrollTop = chatBox.scrollHeight;
-      }
+      let pendingImageDataUrl = "";
+      let chatHistory = [];
+
+      // Navigasi per menu
+      document.querySelectorAll(".nav-item").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const target = btn.dataset.tab;
+          document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b === btn));
+          document.querySelectorAll(".menu-pane").forEach((p) => p.classList.toggle("active", p.id === `pane-${target}`));
+        });
+      });
 
       function escapeHtml(v) {
         return String(v || "")
@@ -170,6 +456,160 @@
           .replace(/</g, "&lt;")
           .replace(/>/g, "&gt;")
           .replace(/"/g, "&quot;");
+      }
+
+      function appendBubble(role, text, metaLabel, imgDataUrl) {
+        const div = document.createElement("div");
+        div.className = `bubble ${role === "user" ? "bubble-user" : "bubble-assistant"}`;
+
+        if (role === "assistant") {
+          const meta = document.createElement("div");
+          meta.className = "bubble-meta";
+          const labelSpan = document.createElement("span");
+          labelSpan.textContent = metaLabel || "Teh Nyai Imelda";
+          meta.appendChild(labelSpan);
+
+          const copyBtn = document.createElement("button");
+          copyBtn.type = "button";
+          copyBtn.className = "copy-mini-btn";
+          copyBtn.textContent = "Salin";
+          copyBtn.addEventListener("click", () => {
+            navigator.clipboard?.writeText(text || "");
+            copyBtn.textContent = "Tersalin";
+            setTimeout(() => (copyBtn.textContent = "Salin"), 1400);
+          });
+          meta.appendChild(copyBtn);
+          div.appendChild(meta);
+        }
+
+        if (imgDataUrl) {
+          const im = document.createElement("img");
+          im.src = imgDataUrl;
+          im.className = "chat-thumb";
+          div.appendChild(im);
+        }
+
+        const body = document.createElement("div");
+        body.textContent = text;
+        div.appendChild(body);
+        chatBox.appendChild(div);
+        chatBox.scrollTop = chatBox.scrollHeight;
+      }
+
+      document.getElementById("newChatBtn").addEventListener("click", () => {
+        chatHistory = [];
+        chatBox.innerHTML = `
+          <div class="bubble bubble-assistant">
+            <div class="bubble-meta"><span>Teh Nyai Imelda</span></div>
+            <div>Sesi baru dimulai. Silakan tulis pertanyaan atau tempel (Ctrl+V) gambar.</div>
+          </div>`;
+      });
+
+      function compressImageFile(file, maxDim = 1280, quality = 0.82) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const img = new Image();
+            img.onload = () => {
+              let { width, height } = img;
+              if (width > maxDim || height > maxDim) {
+                if (width >= height) {
+                  height = Math.round((height * maxDim) / width);
+                  width = maxDim;
+                } else {
+                  width = Math.round((width * maxDim) / height);
+                  height = maxDim;
+                }
+              }
+              const canvas = document.createElement("canvas");
+              canvas.width = width;
+              canvas.height = height;
+              const ctx = canvas.getContext("2d");
+              ctx.drawImage(img, 0, 0, width, height);
+              resolve(canvas.toDataURL("image/jpeg", quality));
+            };
+            img.onerror = reject;
+            img.src = String(ev.target.result || "");
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      }
+
+      async function attachImageFile(file) {
+        if (!file || !file.type.startsWith("image/")) return;
+        const compressed = await compressImageFile(file);
+        pendingImageDataUrl = compressed;
+        imgPreviewThumb.src = pendingImageDataUrl;
+        imgPreviewName.textContent = (file.name || "gambar").replace(/\.[^.]+$/, ".jpg");
+        imgPreviewBar.style.display = "flex";
+      }
+
+      document.getElementById("pickImgBtn").addEventListener("click", () => chatImageInput.click());
+      document.getElementById("clearImgBtn").addEventListener("click", () => {
+        pendingImageDataUrl = "";
+        chatImageInput.value = "";
+        imgPreviewBar.style.display = "none";
+      });
+
+      chatImageInput.addEventListener("change", async () => {
+        const file = chatImageInput.files && chatImageInput.files[0];
+        if (file) await attachImageFile(file);
+      });
+
+      chatInput.addEventListener("paste", async (e) => {
+        const items = e.clipboardData && e.clipboardData.items;
+        if (!items) return;
+        for (let i = 0; i < items.length; i++) {
+          if (items[i].type && items[i].type.startsWith("image/")) {
+            const file = items[i].getAsFile();
+            if (file) {
+              e.preventDefault();
+              await attachImageFile(file);
+              break;
+            }
+          }
+        }
+      });
+
+      chatInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          chatForm.requestSubmit();
+        }
+      });
+
+      function updateChecklistSummary() {
+        const checked = Array.from(document.querySelectorAll('input[name="projectModels"]:checked')).map((el) => el.value);
+        const summary = document.getElementById("projectModelSummary");
+        if (!checked.length) {
+          summary.textContent = "Pilih minimal 1 model.";
+        } else if (checked.length === 1) {
+          summary.textContent = `Mode: Tunggal — hanya memakai ${checked[0]}`;
+        } else {
+          summary.textContent = `Mode: Multi-model fallback otomatis (${checked.join(" -> ")})`;
+        }
+      }
+
+      document.getElementById("projectModelChecklist").addEventListener("change", updateChecklistSummary);
+
+      async function loadAiSettings() {
+        if (!isSuperadmin) return;
+        try {
+          const res = await fetch("/api/settings/ai");
+          if (!res.ok) return;
+          const data = await res.json();
+          if (!data.ok) return;
+          document.getElementById("routingMode").value = data.routing_mode || "auto";
+          document.getElementById("geminiModel").value = data.gemini_model || "gemini-3.5-flash-lite";
+          document.getElementById("ollamaModel").value = data.ollama_model || "qwen2.5:7b";
+          const hint = document.getElementById("geminiKeyHint");
+          if (data.has_gemini_key) {
+            hint.textContent = `Token tersimpan: ${data.gemini_key_masked} (biarkan kosong jika tidak ingin mengganti)`;
+          } else {
+            hint.textContent = "Token belum diatur — mode auto akan langsung memakai Ollama VPS.";
+          }
+        } catch (_) {}
       }
 
       async function loadModels() {
@@ -183,9 +623,24 @@
             sel.innerHTML = data.models
               .map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`)
               .join("");
-            if (current && data.models.includes(current)) {
-              sel.value = current;
-            }
+            sel.value = current && data.models.includes(current) ? current : "auto";
+          }
+          if (Array.isArray(data.selectable_models) && data.selectable_models.length > 0) {
+            const box = document.getElementById("projectModelChecklist");
+            const prevChecked = new Set(
+              Array.from(document.querySelectorAll('input[name="projectModels"]:checked')).map((el) => el.value)
+            );
+            box.innerHTML = data.selectable_models
+              .map((m, idx) => {
+                const isChecked = prevChecked.size ? prevChecked.has(m) : idx === 0 || m.startsWith("ollama:");
+                return `
+                  <label class="model-check-item">
+                    <input type="checkbox" name="projectModels" value="${escapeHtml(m)}" ${isChecked ? "checked" : ""} />
+                    <span>${escapeHtml(m)}</span>
+                  </label>`;
+              })
+              .join("");
+            updateChecklistSummary();
           }
         } catch (_) {}
       }
@@ -202,20 +657,25 @@
             return;
           }
           tbody.innerHTML = list
-            .map(
-              (k) => `
+            .map((k) => {
+              const parts = String(k.model_name || "").split(",").filter(Boolean);
+              const badge = parts.length > 1 ? `Fallback (${parts.length} model)` : "Tunggal (1 model)";
+              return `
               <tr>
                 <td>
                   <strong>${escapeHtml(k.project_name)}</strong>
                   ${k.notes ? `<div class="muted" style="margin:2px 0 0;font-size:0.8rem;">${escapeHtml(k.notes)}</div>` : ""}
                 </td>
                 <td><span class="code-key">${escapeHtml(k.api_key)}</span></td>
-                <td>${escapeHtml(k.model_name)}</td>
+                <td>
+                  <div>${escapeHtml(parts.join(" -> "))}</div>
+                  <div class="muted" style="margin:2px 0 0;font-size:0.75rem;">${escapeHtml(badge)}</div>
+                </td>
                 <td>${escapeHtml(k.request_count || 0)}</td>
                 <td>${escapeHtml(k.last_used_at || "-")}</td>
                 <td><span class="pill pill-active">${escapeHtml(k.is_active ? "aktif" : "nonaktif")}</span></td>
-              </tr>`
-            )
+              </tr>`;
+            })
             .join("");
         } catch (_) {
           tbody.innerHTML = '<tr><td colspan="6">Gagal memuat data proyek.</td></tr>';
@@ -244,37 +704,81 @@
         } catch (_) {}
       }
 
-      chatForm.addEventListener("submit", async function (e) {
+      if (isSuperadmin) {
+        document.getElementById("aiSettingsForm").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const btn = document.getElementById("saveAiBtn");
+          const notice = document.getElementById("aiNotice");
+          const rawKey = document.getElementById("geminiApiKey").value.trim();
+          window.TehNyaiUI.setBusy(btn, true, "Menyimpan...");
+
+          const payload = {
+            routing_mode: document.getElementById("routingMode").value,
+            gemini_model: document.getElementById("geminiModel").value.trim(),
+            ollama_model: document.getElementById("ollamaModel").value.trim(),
+          };
+          if (rawKey) payload.gemini_api_key = rawKey;
+
+          const res = await window.TehNyaiUI.postJson("/api/settings/ai", payload);
+          window.TehNyaiUI.setBusy(btn, false);
+          if (res.ok && res.data.ok) {
+            document.getElementById("geminiApiKey").value = "";
+            window.TehNyaiUI.showNotice(notice, "Pengaturan AI berhasil disimpan.", false);
+            loadAiSettings();
+            loadModels();
+          } else {
+            window.TehNyaiUI.showNotice(notice, res.data.error || "Gagal menyimpan pengaturan AI.", true);
+          }
+        });
+      }
+
+      chatForm.addEventListener("submit", async (e) => {
         e.preventDefault();
         const prompt = chatInput.value.trim();
-        if (!prompt) return;
-        appendMsg("user", prompt);
+        const imgToSend = pendingImageDataUrl;
+        if (!prompt && !imgToSend) return;
+
+        const userText = prompt || "(Mengirim gambar untuk dianalisis)";
+        appendBubble("user", userText, null, imgToSend || null);
         chatInput.value = "";
+        pendingImageDataUrl = "";
+        chatImageInput.value = "";
+        imgPreviewBar.style.display = "none";
         window.TehNyaiUI.setBusy(chatSendBtn, true, "Berpikir...");
 
         const res = await window.TehNyaiUI.postJson("/api/consult", {
           model: document.getElementById("chatModel").value,
           system_prompt: document.getElementById("systemPrompt").value,
           prompt: prompt,
+          image: imgToSend,
+          history: chatHistory,
         });
 
         window.TehNyaiUI.setBusy(chatSendBtn, false);
         if (res.ok && res.data.ok) {
-          appendMsg("assistant", res.data.reply || "(Kosong)");
+          const replyText = res.data.reply || "(Kosong)";
+          appendBubble("assistant", replyText, `Model: ${res.data.model || "-"}`, null);
+          chatHistory.push({ role: "user", content: userText }, { role: "assistant", content: replyText });
+          chatHistory = chatHistory.slice(-12);
         } else {
-          appendMsg("assistant", "Error: " + (res.data.error || "Gagal menghubungi model LLM."));
+          appendBubble("assistant", "Error: " + (res.data.error || "Gagal menghubungi model LLM."), "Error", null);
         }
       });
 
-      document.getElementById("createKeyForm").addEventListener("submit", async function (e) {
+      document.getElementById("createKeyForm").addEventListener("submit", async (e) => {
         e.preventDefault();
         const btn = document.getElementById("createKeyBtn");
         const notice = document.getElementById("keyNotice");
+        const selectedModels = Array.from(document.querySelectorAll('input[name="projectModels"]:checked')).map((el) => el.value);
+        if (!selectedModels.length) {
+          window.TehNyaiUI.showNotice(notice, "Centang minimal 1 model untuk API Key proyek.", true);
+          return;
+        }
         window.TehNyaiUI.setBusy(btn, true, "Membuat Key...");
 
         const res = await window.TehNyaiUI.postJson("/api/keys", {
           project_name: document.getElementById("projectName").value.trim(),
-          model_name: document.getElementById("projectModel").value.trim(),
+          models: selectedModels,
           notes: document.getElementById("projectNotes").value.trim(),
         });
 
@@ -290,7 +794,7 @@
       });
 
       if (isSuperadmin) {
-        document.getElementById("createUserForm").addEventListener("submit", async function (e) {
+        document.getElementById("createUserForm").addEventListener("submit", async (e) => {
           e.preventDefault();
           const btn = document.getElementById("createUserBtn");
           const notice = document.getElementById("userNotice");
@@ -314,11 +818,12 @@
         });
       }
 
-      document.getElementById("logoutBtn").addEventListener("click", async function () {
+      document.getElementById("logoutBtn").addEventListener("click", async () => {
         await window.TehNyaiUI.postJson("/api/auth/logout", {});
         window.location.href = "/login";
       });
 
+      loadAiSettings();
       loadModels();
       loadKeys();
       loadUsers();
