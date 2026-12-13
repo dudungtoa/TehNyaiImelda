@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TehNyaiImelda — Konsultasi & Pusat Kendali LLM</title>
+  <link rel="stylesheet" href="/static/app.css" />
+</head>
+<body data-role="{{ user.role }}">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div>
+        <span class="brand-badge" style="margin:0 8px 0 0;">TehNyaiImelda</span>
+        <strong>Ruang Konsultasi &amp; API Key Manager</strong>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span class="pill {{ 'pill-admin' if user.role == 'superadmin' else 'pill-active' }}">
+          {{ user.username }} ({{ user.role }})
+        </span>
+        <button id="logoutBtn" class="btn btn-secondary" type="button">Keluar</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="grid-2">
+      <!-- 1. Ruang Konsultasi Teh Nyai Imelda -->
+      <section class="card">
+        <h2>Konsultasi dengan Teh Nyai Imelda</h2>
+        <p class="muted">Diskusi langsung dengan model lokal di VPS sebelum atau saat mengintegrasikan ke proyek.</p>
+
+        <div class="field">
+          <label for="chatModel">Model Aktif</label>
+          <select id="chatModel">
+            <option value="{{ default_model }}">{{ default_model }}</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="systemPrompt">System Prompt Konsultasi</label>
+          <textarea id="systemPrompt" rows="2">Anda adalah Teh Nyai Imelda, asisten konsultasi yang bijak, terstruktur, jelas, dan solutif dalam Bahasa Indonesia.</textarea>
+        </div>
+
+        <div id="chatBox" class="chat-box">
+          <div class="msg msg-assistant">Assalamualaikum. Saya Teh Nyai Imelda. Ada hal apa yang ingin kita diskusikan atau rancang hari ini?</div>
+        </div>
+
+        <form id="chatForm" style="display:flex;gap:8px;">
+          <input id="chatInput" type="text" placeholder="Tulis pertanyaan atau konsultasi Anda..." required />
+          <button id="chatSendBtn" class="btn" type="submit">Kirim</button>
+        </form>
+      </section>
+
+      <!-- 2. Buat & Atur API Key Proyek -->
+      <section class="card">
+        <h2>Buat API Key &amp; Koneksi Proyek</h2>
+        <p class="muted">Siapkan kunci akses terpisah untuk tiap proyek yang akan terhubung ke otak LLM lokal ini.</p>
+
+        <div id="keyNotice" style="display:none;"></div>
+
+        <form id="createKeyForm">
+          <div class="field">
+            <label for="projectName">Nama Proyek</label>
+            <input id="projectName" type="text" placeholder="Contoh: NgeditKangToa / VSCode-Dev" required />
+          </div>
+          <div class="field">
+            <label for="projectModel">Model Bawaan Proyek</label>
+            <input id="projectModel" type="text" value="{{ default_model }}" required />
+          </div>
+          <div class="field">
+            <label for="projectNotes">Catatan Koneksi / Endpoint</label>
+            <input id="projectNotes" type="text" placeholder="Contoh: Dipakai untuk auto-edit & caption" />
+          </div>
+          <button id="createKeyBtn" class="btn" type="submit">Generate API Key</button>
+        </form>
+      </section>
+    </div>
+
+    <!-- 3. Pemantauan Proyek Terhubung -->
+    <section class="card" style="margin-bottom:18px;">
+      <h2>Pemantauan Proyek Terhubung</h2>
+      <p class="muted">Pantau API Key proyek, model yang dipakai, total request, dan aktivitas terakhir.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Proyek</th>
+              <th>API Key</th>
+              <th>Model</th>
+              <th>Request</th>
+              <th>Terakhir Dipakai</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="keysTbody">
+            <tr><td colspan="6">Memuat data proyek...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 4. Manajemen Akun Pengguna (Khusus Superadmin) -->
+    {% if user.role == 'superadmin' %}
+    <section class="card">
+      <h2>Manajemen Akun Pengguna (Superadmin)</h2>
+      <p class="muted">Buat akun baru untuk pengguna yang Anda izinkan mengakses panel TehNyaiImelda.</p>
+
+      <div id="userNotice" style="display:none;"></div>
+
+      <form id="createUserForm" class="grid-2" style="margin-bottom:14px;">
+        <div class="field" style="margin:0;">
+          <label for="newUsername">Username Baru</label>
+          <input id="newUsername" type="text" required />
+        </div>
+        <div class="field" style="margin:0;">
+          <label for="newPassword">Password Awal</label>
+          <input id="newPassword" type="password" minlength="6" required />
+        </div>
+        <div class="field" style="margin:0;">
+          <label for="newRole">Role</label>
+          <select id="newRole">
+            <option value="user">user</option>
+            <option value="superadmin">superadmin</option>
+          </select>
+        </div>
+        <div style="display:flex;align-items:flex-end;">
+          <button id="createUserBtn" class="btn" type="submit">Buat Akun</button>
+        </div>
+      </form>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Username</th>
+              <th>Role</th>
+              <th>Dibuat</th>
+            </tr>
+          </thead>
+          <tbody id="usersTbody">
+            <tr><td colspan="4">Memuat daftar pengguna...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    {% endif %}
+  </main>
+
+  <script src="/static/app.js"></script>
+  <script>
+    (function () {
+      const isSuperadmin = document.body.dataset.role === "superadmin";
+      const chatBox = document.getElementById("chatBox");
+      const chatForm = document.getElementById("chatForm");
+      const chatInput = document.getElementById("chatInput");
+      const chatSendBtn = document.getElementById("chatSendBtn");
+
+      function appendMsg(role, text) {
+        const div = document.createElement("div");
+        div.className = `msg ${role === "user" ? "msg-user" : "msg-assistant"}`;
+        div.textContent = text;
+        chatBox.appendChild(div);
+        chatBox.scrollTop = chatBox.scrollHeight;
+      }
+
+      function escapeHtml(v) {
+        return String(v || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      async function loadModels() {
+        try {
+          const res = await fetch("/api/models");
+          if (!res.ok) return;
+          const data = await res.json();
+          const sel = document.getElementById("chatModel");
+          if (Array.isArray(data.models) && data.models.length > 0) {
+            const current = sel.value;
+            sel.innerHTML = data.models
+              .map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`)
+              .join("");
+            if (current && data.models.includes(current)) {
+              sel.value = current;
+            }
+          }
+        } catch (_) {}
+      }
+
+      async function loadKeys() {
+        const tbody = document.getElementById("keysTbody");
+        try {
+          const res = await fetch("/api/keys");
+          if (!res.ok) return;
+          const data = await res.json();
+          const list = data.keys || [];
+          if (!list.length) {
+            tbody.innerHTML = '<tr><td colspan="6">Belum ada API Key proyek.</td></tr>';
+            return;
+          }
+          tbody.innerHTML = list
+            .map(
+              (k) => `
+              <tr>
+                <td>
+                  <strong>${escapeHtml(k.project_name)}</strong>
+                  ${k.notes ? `<div class="muted" style="margin:2px 0 0;font-size:0.8rem;">${escapeHtml(k.notes)}</div>` : ""}
+                </td>
+                <td><span class="code-key">${escapeHtml(k.api_key)}</span></td>
+                <td>${escapeHtml(k.model_name)}</td>
+                <td>${escapeHtml(k.request_count || 0)}</td>
+                <td>${escapeHtml(k.last_used_at || "-")}</td>
+                <td><span class="pill pill-active">${escapeHtml(k.is_active ? "aktif" : "nonaktif")}</span></td>
+              </tr>`
+            )
+            .join("");
+        } catch (_) {
+          tbody.innerHTML = '<tr><td colspan="6">Gagal memuat data proyek.</td></tr>';
+        }
+      }
+
+      async function loadUsers() {
+        if (!isSuperadmin) return;
+        const tbody = document.getElementById("usersTbody");
+        try {
+          const res = await fetch("/api/users");
+          if (!res.ok) return;
+          const data = await res.json();
+          const list = data.users || [];
+          tbody.innerHTML = list
+            .map(
+              (u) => `
+              <tr>
+                <td>#${escapeHtml(u.id)}</td>
+                <td>${escapeHtml(u.username)}</td>
+                <td><span class="pill ${u.role === "superadmin" ? "pill-admin" : "pill-active"}">${escapeHtml(u.role)}</span></td>
+                <td>${escapeHtml(u.created_at || "-")}</td>
+              </tr>`
+            )
+            .join("");
+        } catch (_) {}
+      }
+
+      chatForm.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const prompt = chatInput.value.trim();
+        if (!prompt) return;
+        appendMsg("user", prompt);
+        chatInput.value = "";
+        window.TehNyaiUI.setBusy(chatSendBtn, true, "Berpikir...");
+
+        const res = await window.TehNyaiUI.postJson("/api/consult", {
+          model: document.getElementById("chatModel").value,
+          system_prompt: document.getElementById("systemPrompt").value,
+          prompt: prompt,
+        });
+
+        window.TehNyaiUI.setBusy(chatSendBtn, false);
+        if (res.ok && res.data.ok) {
+          appendMsg("assistant", res.data.reply || "(Kosong)");
+        } else {
+          appendMsg("assistant", "Error: " + (res.data.error || "Gagal menghubungi model LLM."));
+        }
+      });
+
+      document.getElementById("createKeyForm").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const btn = document.getElementById("createKeyBtn");
+        const notice = document.getElementById("keyNotice");
+        window.TehNyaiUI.setBusy(btn, true, "Membuat Key...");
+
+        const res = await window.TehNyaiUI.postJson("/api/keys", {
+          project_name: document.getElementById("projectName").value.trim(),
+          model_name: document.getElementById("projectModel").value.trim(),
+          notes: document.getElementById("projectNotes").value.trim(),
+        });
+
+        window.TehNyaiUI.setBusy(btn, false);
+        if (res.ok && res.data.ok) {
+          window.TehNyaiUI.showNotice(notice, `API Key dibuat: ${res.data.api_key}`, false);
+          document.getElementById("projectName").value = "";
+          document.getElementById("projectNotes").value = "";
+          loadKeys();
+        } else {
+          window.TehNyaiUI.showNotice(notice, res.data.error || "Gagal membuat API Key.", true);
+        }
+      });
+
+      if (isSuperadmin) {
+        document.getElementById("createUserForm").addEventListener("submit", async function (e) {
+          e.preventDefault();
+          const btn = document.getElementById("createUserBtn");
+          const notice = document.getElementById("userNotice");
+          window.TehNyaiUI.setBusy(btn, true, "Menyimpan...");
+
+          const res = await window.TehNyaiUI.postJson("/api/users", {
+            username: document.getElementById("newUsername").value.trim(),
+            password: document.getElementById("newPassword").value,
+            role: document.getElementById("newRole").value,
+          });
+
+          window.TehNyaiUI.setBusy(btn, false);
+          if (res.ok && res.data.ok) {
+            window.TehNyaiUI.showNotice(notice, `Akun ${res.data.username} berhasil dibuat.`, false);
+            document.getElementById("newUsername").value = "";
+            document.getElementById("newPassword").value = "";
+            loadUsers();
+          } else {
+            window.TehNyaiUI.showNotice(notice, res.data.error || "Gagal membuat akun.", true);
+          }
+        });
+      }
+
+      document.getElementById("logoutBtn").addEventListener("click", async function () {
+        await window.TehNyaiUI.postJson("/api/auth/logout", {});
+        window.location.href = "/login";
+      });
+
+      loadModels();
+      loadKeys();
+      loadUsers();
+      setInterval(loadKeys, 5000);
+    })();
+  </script>
+</body>
+</html>

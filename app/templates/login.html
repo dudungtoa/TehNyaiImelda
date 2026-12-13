@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Masuk — TehNyaiImelda</title>
+  <link rel="stylesheet" href="/static/app.css" />
+</head>
+<body>
+  <div class="auth-shell">
+    <div class="auth-card">
+      <span class="brand-badge">TehNyaiImelda • LLM Hub</span>
+      <h1>Masuk ke Ruang Kendali</h1>
+      <p class="muted">
+        Akses ruang konsultasi Teh Nyai Imelda, pengaturan API Key per proyek, dan pemantauan integrasi.
+      </p>
+
+      <div id="loginNotice" style="display:none;"></div>
+
+      <form id="loginForm">
+        <div class="field">
+          <label for="username">Username</label>
+          <input id="username" name="username" type="text" autocomplete="username" required />
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required />
+        </div>
+        <button id="loginBtn" class="btn btn-full" type="submit">Masuk</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+  <script>
+    (function () {
+      const form = document.getElementById("loginForm");
+      const btn = document.getElementById("loginBtn");
+      const notice = document.getElementById("loginNotice");
+
+      form.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        window.TehNyaiUI.setBusy(btn, true, "Memeriksa akses...");
+        const payload = {
+          username: document.getElementById("username").value.trim(),
+          password: document.getElementById("password").value,
+        };
+        const res = await window.TehNyaiUI.postJson("/api/auth/login", payload);
+        if (res.ok && res.data.ok) {
+          window.location.href = "/";
+          return;
+        }
+        window.TehNyaiUI.showNotice(notice, res.data.error || "Login gagal. Periksa username atau password.", true);
+        window.TehNyaiUI.setBusy(btn, false);
+      });
+    })();
+  </script>
+</body>
+</html>
