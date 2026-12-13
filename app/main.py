@@ -174,6 +174,27 @@ def init_db() -> None:
                 value TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS chat_sessions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                model_selected TEXT NOT NULL DEFAULT 'auto',
+                system_prompt TEXT DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users (id)
+            );
+
+            CREATE TABLE IF NOT EXISTS chat_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id INTEGER NOT NULL,
+                role TEXT NOT NULL,
+                content TEXT NOT NULL,
+                model_label TEXT DEFAULT '',
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (session_id) REFERENCES chat_sessions (id) ON DELETE CASCADE
+            );
             """
         )
         existing = conn.execute("SELECT COUNT(*) AS cnt FROM users").fetchone()
@@ -527,9 +548,89 @@ async def api_models(request: Request):
     }
 
 
+@app.get("/api/sessions")
+def api_list_sessions(request: Request):
+    user = get_current_user(request)
+    if not user:
+        return JSONResponse({"ok": False, "error": "Unauthorized"}, status_code=401)
+    conn = get_db()
+    try:
+        rows = conn.execute(
+            "SELECT id, title, model_selected, updated_at FROM chat_sessions "
+            "WHERE user_id = ? ORDER BY updated_at DESC, id DESC LIMIT 40",
+            (user["id"],),
+        ).fetchall()
+        return {"ok": True, "sessions": [dict(r) for r in rows]}
+    finally:
+        conn.close()
+
+
+@app.post("/api/sessions")
+async def api_create_session(request: Request):
+    user = get_current_user(request)
+    if not user:
+        return JSONResponse({"ok": False, "error": "Unauthorized"}, status_code=401)
+    body = await request.json() if request.headers.get("content-type", "").startswith("application/json") else {}
+    title = (body.get("title") or "Konsultasi Baru").strip()[:80]
+    model_selected = (body.get("model_selected") or "auto").strip()
+    system_prompt = (body.get("system_prompt") or "").strip()
+    ts = now_iso()
+    conn = get_db()
+    try:
+        cur = conn.execute(
+            "INSERT INTO chat_sessions (user_id, title, model_selected, system_prompt, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (user["id"], title, model_selected, system_prompt, ts, ts),
+        )
+        conn.commit()
+        return {"ok": True, "session": {"id": cur.lastrowid, "title": title, "model_selected": model_selected, "updated_at": ts}}
+    finally:
+        conn.close()
+
+
+@app.get("/api/sessions/{session_id}")
+def api_get_session(request: Request, session_id: int):
+    user = get_current_user(request)
+    if not user:
+        return JSONResponse({"ok": False, "error": "Unauthorized"}, status_code=401)
+    conn = get_db()
+    try:
+        sess = conn.execute(
+            "SELECT id, title, model_selected, system_prompt, updated_at FROM chat_sessions WHERE id = ? AND user_id = ?",
+            (session_id, user["id"]),
+        ).fetchone()
+        if not sess:
+            return JSONResponse({"ok": False, "error": "Sesi tidak ditemukan."}, status_code=404)
+        msgs = conn.execute(
+            "SELECT id, role, content, model_label, created_at FROM chat_messages WHERE session_id = ? ORDER BY id ASC",
+            (session_id,),
+        ).fetchall()
+        return {"ok": True, "session": dict(sess), "messages": [dict(m) for m in msgs]}
+    finally:
+        conn.close()
+
+
+@app.delete("/api/sessions/{session_id}")
+def api_delete_session(request: Request, session_id: int):
+    user = get_current_user(request)
+    if not user:
+        return JSONResponse({"ok": False, "error": "Unauthorized"}, status_code=401)
+    conn = get_db()
+    try:
+        cur = conn.execute("DELETE FROM chat_sessions WHERE id = ? AND user_id = ?", (session_id, user["id"]))
+        conn.execute("DELETE FROM chat_messages WHERE session_id = ?", (session_id,))
+        conn.commit()
+        if cur.rowcount == 0:
+            return JSONResponse({"ok": False, "error": "Sesi tidak ditemukan."}, status_code=404)
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
 @app.post("/api/consult")
 async def api_consult(request: Request):
-    if not get_current_user(request):
+    user = get_current_user(request)
+    if not user:
         return JSONResponse({"ok": False, "error": "Unauthorized"}, status_code=401)
     body = await request.json()
     selected_model = (body.get("model") or "").strip()
@@ -540,6 +641,7 @@ async def api_consult(request: Request):
     system_prompt = (body.get("system_prompt") or "").strip()
     prompt = (body.get("prompt") or "").strip()
     image_data_url = (body.get("image") or "").strip()
+    session_id = body.get("session_id")
 
     if not prompt and not image_data_url:
         return JSONResponse({"ok": False, "error": "Tulis pertanyaan atau unggah gambar terlebih dahulu."}, status_code=400)
@@ -551,16 +653,46 @@ async def api_consult(request: Request):
         except Exception as exc:
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
 
-    history_in = body.get("history") if isinstance(body.get("history"), list) else []
+    user_display_text = prompt or "(Mengirim gambar untuk dianalisis)"
+    api_prompt = prompt or "Tolong jelaskan dan analisis gambar ini secara detail."
+
+    conn = get_db()
+    try:
+        if session_id:
+            sess = conn.execute("SELECT id FROM chat_sessions WHERE id = ? AND user_id = ?", (session_id, user["id"])).fetchone()
+            if not sess:
+                session_id = None
+        if not session_id:
+            ts = now_iso()
+            title = user_display_text[:50]
+            cur = conn.execute(
+                "INSERT INTO chat_sessions (user_id, title, model_selected, system_prompt, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (user["id"], title, selected_model or "auto", system_prompt, ts, ts),
+            )
+            session_id = cur.lastrowid
+
+        db_hist = conn.execute(
+            "SELECT role, content FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT 8",
+            (session_id,),
+        ).fetchall()
+        history_rows = list(reversed([dict(r) for r in db_hist]))
+
+        conn.execute(
+            "INSERT INTO chat_messages (session_id, role, content, model_label, created_at) VALUES (?, 'user', ?, '', ?)",
+            (session_id, user_display_text, now_iso()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
     messages = []
     if system_prompt:
         messages.append({"role": "system", "content": system_prompt})
-    for item in history_in[-8:]:
-        r = item.get("role")
-        c = (item.get("content") or "").strip()
-        if r in ("user", "assistant") and c:
-            messages.append({"role": r, "content": c})
-    messages.append({"role": "user", "content": prompt or "Tolong jelaskan dan analisis gambar ini secara detail."})
+    for item in history_rows:
+        if item.get("role") in ("user", "assistant") and item.get("content"):
+            messages.append({"role": item["role"], "content": item["content"]})
+    messages.append({"role": "user", "content": api_prompt})
 
     try:
         result = await generate_hybrid_reply(
@@ -572,7 +704,30 @@ async def api_consult(request: Request):
         label = result["model"]
         if result.get("fallback"):
             label = f"{label} (fallback otomatis)"
-        return {"ok": True, "model": label, "provider": result["provider"], "reply": result["reply"]}
+        reply_text = result["reply"] or "(Kosong)"
+
+        conn = get_db()
+        try:
+            ts = now_iso()
+            conn.execute(
+                "INSERT INTO chat_messages (session_id, role, content, model_label, created_at) VALUES (?, 'assistant', ?, ?, ?)",
+                (session_id, reply_text, label, ts),
+            )
+            conn.execute(
+                "UPDATE chat_sessions SET model_selected = ?, system_prompt = ?, updated_at = ? WHERE id = ?",
+                (selected_model or "auto", system_prompt, ts, session_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        return {
+            "ok": True,
+            "session_id": session_id,
+            "model": label,
+            "provider": result["provider"],
+            "reply": reply_text,
+        }
     except Exception as exc:
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
 
@@ -689,6 +844,45 @@ async def api_create_key(request: Request):
         conn.close()
 
     return {"ok": True, "project_name": project_name, "api_key": api_key, "model_name": model_stored}
+
+
+@app.patch("/api/keys/{key_id}/toggle")
+def api_toggle_key(request: Request, key_id: int):
+    user = get_current_user(request)
+    if not user:
+        return JSONResponse({"ok": False, "error": "Unauthorized"}, status_code=401)
+    conn = get_db()
+    try:
+        row = conn.execute("SELECT id, user_id, is_active FROM project_keys WHERE id = ?", (key_id,)).fetchone()
+        if not row:
+            return JSONResponse({"ok": False, "error": "API Key tidak ditemukan."}, status_code=404)
+        if user["role"] != "superadmin" and row["user_id"] != user["id"]:
+            return JSONResponse({"ok": False, "error": "Akses ditolak."}, status_code=403)
+        new_status = 0 if row["is_active"] else 1
+        conn.execute("UPDATE project_keys SET is_active = ? WHERE id = ?", (new_status, key_id))
+        conn.commit()
+        return {"ok": True, "id": key_id, "is_active": new_status}
+    finally:
+        conn.close()
+
+
+@app.delete("/api/keys/{key_id}")
+def api_delete_key(request: Request, key_id: int):
+    user = get_current_user(request)
+    if not user:
+        return JSONResponse({"ok": False, "error": "Unauthorized"}, status_code=401)
+    conn = get_db()
+    try:
+        row = conn.execute("SELECT id, user_id FROM project_keys WHERE id = ?", (key_id,)).fetchone()
+        if not row:
+            return JSONResponse({"ok": False, "error": "API Key tidak ditemukan."}, status_code=404)
+        if user["role"] != "superadmin" and row["user_id"] != user["id"]:
+            return JSONResponse({"ok": False, "error": "Akses ditolak."}, status_code=403)
+        conn.execute("DELETE FROM project_keys WHERE id = ?", (key_id,))
+        conn.commit()
+        return {"ok": True}
+    finally:
+        conn.close()
 
 
 @app.get("/api/users")

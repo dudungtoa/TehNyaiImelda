@@ -49,6 +49,57 @@
     .menu-pane.active {
       display: block;
     }
+    .consult-layout {
+      display: grid;
+      grid-template-columns: 215px minmax(0, 1fr);
+      gap: 14px;
+      align-items: start;
+    }
+    .session-panel {
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 12px;
+      padding: 10px;
+      max-height: 58vh;
+      overflow-y: auto;
+    }
+    .session-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-bottom: 6px;
+    }
+    .session-btn {
+      flex: 1;
+      text-align: left;
+      padding: 8px 9px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: inherit;
+      font-size: 0.82rem;
+      cursor: pointer;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .session-btn:hover {
+      background: rgba(148, 163, 184, 0.12);
+    }
+    .session-btn.active {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: rgba(56, 189, 248, 0.4);
+      font-weight: 600;
+    }
+    .session-del-btn {
+      padding: 5px 7px;
+      border-radius: 7px;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      background: transparent;
+      color: inherit;
+      font-size: 0.74rem;
+      cursor: pointer;
+    }
     .chat-studio {
       display: flex;
       flex-direction: column;
@@ -63,7 +114,7 @@
     }
     .chat-stream {
       min-height: 360px;
-      max-height: 54vh;
+      max-height: 52vh;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
@@ -110,6 +161,12 @@
       background: transparent;
       color: inherit;
       cursor: pointer;
+    }
+    .key-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 6px;
     }
     .composer-box {
       border-radius: 16px;
@@ -179,7 +236,7 @@
       margin-bottom: 8px;
     }
     @media (max-width: 860px) {
-      .hub-shell {
+      .hub-shell, .consult-layout {
         grid-template-columns: 1fr;
       }
       .side-nav {
@@ -222,12 +279,12 @@
       </aside>
 
       <div>
-        <!-- MENU 1: KONSULTASI ALA CHAT MODERN -->
+        <!-- MENU 1: KONSULTASI + RIWAYAT SESI PERSISTEN -->
         <section id="pane-consult" class="card menu-pane active">
           <div class="chat-toolbar" style="margin-bottom:10px;">
             <div>
               <h2 style="margin:0;">Konsultasi dengan Teh Nyai Imelda</h2>
-              <p class="muted" style="margin:2px 0 0;">Mendukung teks &amp; gambar (upload atau Ctrl+V; file gambar otomatis terhapus setelah 24 jam).</p>
+              <p class="muted" style="margin:2px 0 0;">Riwayat tersimpan otomatis; mendukung teks &amp; gambar (upload atau Ctrl+V; gambar terhapus otomatis setelah 24 jam).</p>
             </div>
             <button id="newChatBtn" class="btn btn-secondary" type="button">Chat Baru</button>
           </div>
@@ -246,31 +303,38 @@
             </div>
           </div>
 
-          <div class="chat-studio">
-            <div id="chatBox" class="chat-stream">
-              <div class="bubble bubble-assistant">
-                <div class="bubble-meta"><span>Teh Nyai Imelda</span></div>
-                <div>Assalamualaikum. Saya Teh Nyai Imelda. Silakan tulis pertanyaan atau tempel (Ctrl+V) gambar untuk kita diskusikan.</div>
-              </div>
+          <div class="consult-layout">
+            <div class="session-panel">
+              <div class="muted" style="margin:0 0 8px;font-size:0.78rem;font-weight:600;">Riwayat Sesi</div>
+              <div id="sessionList"><div class="muted" style="font-size:0.8rem;">Memuat sesi...</div></div>
             </div>
 
-            <div id="imgPreviewBar" class="img-preview-bar">
-              <img id="imgPreviewThumb" src="" alt="Preview" />
-              <div style="flex:1;font-size:0.82rem;">
-                <div id="imgPreviewName">gambar.jpg</div>
-                <div class="muted" style="margin:0;font-size:0.75rem;">Otomatis terhapus dari server dalam 24 jam</div>
+            <div class="chat-studio">
+              <div id="chatBox" class="chat-stream">
+                <div class="bubble bubble-assistant">
+                  <div class="bubble-meta"><span>Teh Nyai Imelda</span></div>
+                  <div>Assalamualaikum. Saya Teh Nyai Imelda. Silakan tulis pertanyaan atau tempel (Ctrl+V) gambar untuk kita diskusikan.</div>
+                </div>
               </div>
-              <button id="clearImgBtn" class="btn btn-secondary" type="button" style="padding:4px 10px;font-size:0.8rem;">Hapus</button>
-            </div>
 
-            <form id="chatForm" class="composer-box">
-              <input id="chatImageInput" type="file" accept="image/*" style="display:none;" />
-              <div class="composer-row">
-                <button id="pickImgBtn" class="btn btn-secondary" type="button" title="Lampirkan Gambar">+ Gambar</button>
-                <textarea id="chatInput" rows="2" placeholder="Tanya Teh Nyai Imelda atau paste gambar (Ctrl+V)... Enter untuk kirim, Shift+Enter baris baru"></textarea>
-                <button id="chatSendBtn" class="btn" type="submit">Kirim</button>
+              <div id="imgPreviewBar" class="img-preview-bar">
+                <img id="imgPreviewThumb" src="" alt="Preview" />
+                <div style="flex:1;font-size:0.82rem;">
+                  <div id="imgPreviewName">gambar.jpg</div>
+                  <div class="muted" style="margin:0;font-size:0.75rem;">Otomatis terhapus dari server dalam 24 jam</div>
+                </div>
+                <button id="clearImgBtn" class="btn btn-secondary" type="button" style="padding:4px 10px;font-size:0.8rem;">Hapus</button>
               </div>
-            </form>
+
+              <form id="chatForm" class="composer-box">
+                <input id="chatImageInput" type="file" accept="image/*" style="display:none;" />
+                <div class="composer-row">
+                  <button id="pickImgBtn" class="btn btn-secondary" type="button" title="Lampirkan Gambar">+ Gambar</button>
+                  <textarea id="chatInput" rows="2" placeholder="Tanya Teh Nyai Imelda atau paste gambar (Ctrl+V)... Enter untuk kirim, Shift+Enter baris baru"></textarea>
+                  <button id="chatSendBtn" class="btn" type="submit">Kirim</button>
+                </div>
+              </form>
+            </div>
           </div>
         </section>
 
@@ -319,7 +383,7 @@
               <thead>
                 <tr>
                   <th>Proyek</th>
-                  <th>API Key</th>
+                  <th>API Key &amp; Aksi</th>
                   <th>Urutan Model</th>
                   <th>Request</th>
                   <th>Terakhir Dipakai</th>
@@ -439,9 +503,8 @@
       const imgPreviewName = document.getElementById("imgPreviewName");
 
       let pendingImageDataUrl = "";
-      let chatHistory = [];
+      let currentSessionId = null;
 
-      // Navigasi per menu
       document.querySelectorAll(".nav-item").forEach((btn) => {
         btn.addEventListener("click", () => {
           const target = btn.dataset.tab;
@@ -456,6 +519,14 @@
           .replace(/</g, "&lt;")
           .replace(/>/g, "&gt;")
           .replace(/"/g, "&quot;");
+      }
+
+      function resetWelcomeBubble() {
+        chatBox.innerHTML = `
+          <div class="bubble bubble-assistant">
+            <div class="bubble-meta"><span>Teh Nyai Imelda</span></div>
+            <div>Assalamualaikum. Saya Teh Nyai Imelda. Silakan tulis pertanyaan atau tempel (Ctrl+V) gambar untuk kita diskusikan.</div>
+          </div>`;
       }
 
       function appendBubble(role, text, metaLabel, imgDataUrl) {
@@ -496,13 +567,81 @@
         chatBox.scrollTop = chatBox.scrollHeight;
       }
 
+      async function loadSessions(selectId = null) {
+        const listEl = document.getElementById("sessionList");
+        try {
+          const res = await fetch("/api/sessions");
+          if (!res.ok) return;
+          const data = await res.json();
+          const sessions = data.sessions || [];
+          if (!sessions.length) {
+            listEl.innerHTML = '<div class="muted" style="font-size:0.78rem;">Belum ada sesi tersimpan.</div>';
+            return;
+          }
+          listEl.innerHTML = sessions
+            .map((s) => {
+              const active = Number(s.id) === Number(selectId || currentSessionId);
+              return `
+                <div class="session-row">
+                  <button class="session-btn ${active ? "active" : ""}" data-sid="${s.id}" type="button" title="${escapeHtml(s.title)}">
+                    ${escapeHtml(s.title)}
+                  </button>
+                  <button class="session-del-btn" data-del-sid="${s.id}" type="button" title="Hapus Sesi">&times;</button>
+                </div>`;
+            })
+            .join("");
+
+          listEl.querySelectorAll(".session-btn").forEach((b) => {
+            b.addEventListener("click", () => openSession(Number(b.dataset.sid)));
+          });
+          listEl.querySelectorAll(".session-del-btn").forEach((b) => {
+            b.addEventListener("click", async (ev) => {
+              ev.stopPropagation();
+              const sid = Number(b.dataset.delSid);
+              const r = await fetch(`/api/sessions/${sid}`, { method: "DELETE" });
+              if (r.ok) {
+                if (Number(currentSessionId) === sid) {
+                  currentSessionId = null;
+                  resetWelcomeBubble();
+                }
+                loadSessions();
+              }
+            });
+          });
+        } catch (_) {}
+      }
+
+      async function openSession(sid) {
+        try {
+          const res = await fetch(`/api/sessions/${sid}`);
+          if (!res.ok) return;
+          const data = await res.json();
+          if (!data.ok) return;
+          currentSessionId = data.session.id;
+          if (data.session.model_selected) {
+            const sel = document.getElementById("chatModel");
+            if (Array.from(sel.options).some((o) => o.value === data.session.model_selected)) {
+              sel.value = data.session.model_selected;
+            }
+          }
+          if (data.session.system_prompt) {
+            document.getElementById("systemPrompt").value = data.session.system_prompt;
+          }
+          chatBox.innerHTML = "";
+          const msgs = data.messages || [];
+          if (!msgs.length) {
+            resetWelcomeBubble();
+          } else {
+            msgs.forEach((m) => appendBubble(m.role, m.content, m.role === "assistant" ? `Model: ${m.model_label || "-"}` : null, null));
+          }
+          loadSessions(currentSessionId);
+        } catch (_) {}
+      }
+
       document.getElementById("newChatBtn").addEventListener("click", () => {
-        chatHistory = [];
-        chatBox.innerHTML = `
-          <div class="bubble bubble-assistant">
-            <div class="bubble-meta"><span>Teh Nyai Imelda</span></div>
-            <div>Sesi baru dimulai. Silakan tulis pertanyaan atau tempel (Ctrl+V) gambar.</div>
-          </div>`;
+        currentSessionId = null;
+        resetWelcomeBubble();
+        loadSessions();
       });
 
       function compressImageFile(file, maxDim = 1280, quality = 0.82) {
@@ -666,17 +805,46 @@
                   <strong>${escapeHtml(k.project_name)}</strong>
                   ${k.notes ? `<div class="muted" style="margin:2px 0 0;font-size:0.8rem;">${escapeHtml(k.notes)}</div>` : ""}
                 </td>
-                <td><span class="code-key">${escapeHtml(k.api_key)}</span></td>
+                <td>
+                  <span class="code-key">${escapeHtml(k.api_key)}</span>
+                  <div class="key-actions">
+                    <button class="copy-mini-btn copy-key-btn" data-key="${escapeHtml(k.api_key)}" type="button">Salin Key</button>
+                    <button class="copy-mini-btn toggle-key-btn" data-kid="${k.id}" type="button">${k.is_active ? "Nonaktifkan" : "Aktifkan"}</button>
+                    <button class="copy-mini-btn del-key-btn" data-kid="${k.id}" type="button">Hapus</button>
+                  </div>
+                </td>
                 <td>
                   <div>${escapeHtml(parts.join(" -> "))}</div>
                   <div class="muted" style="margin:2px 0 0;font-size:0.75rem;">${escapeHtml(badge)}</div>
                 </td>
                 <td>${escapeHtml(k.request_count || 0)}</td>
                 <td>${escapeHtml(k.last_used_at || "-")}</td>
-                <td><span class="pill pill-active">${escapeHtml(k.is_active ? "aktif" : "nonaktif")}</span></td>
+                <td><span class="pill ${k.is_active ? "pill-active" : "pill-admin"}">${escapeHtml(k.is_active ? "aktif" : "nonaktif")}</span></td>
               </tr>`;
             })
             .join("");
+
+          tbody.querySelectorAll(".copy-key-btn").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              navigator.clipboard?.writeText(btn.dataset.key || "");
+              btn.textContent = "Tersalin";
+              setTimeout(() => (btn.textContent = "Salin Key"), 1400);
+            });
+          });
+
+          tbody.querySelectorAll(".toggle-key-btn").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              const r = await fetch(`/api/keys/${btn.dataset.kid}/toggle`, { method: "PATCH" });
+              if (r.ok) loadKeys();
+            });
+          });
+
+          tbody.querySelectorAll(".del-key-btn").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              const r = await fetch(`/api/keys/${btn.dataset.kid}`, { method: "DELETE" });
+              if (r.ok) loadKeys();
+            });
+          });
         } catch (_) {
           tbody.innerHTML = '<tr><td colspan="6">Gagal memuat data proyek.</td></tr>';
         }
@@ -747,19 +915,19 @@
         window.TehNyaiUI.setBusy(chatSendBtn, true, "Berpikir...");
 
         const res = await window.TehNyaiUI.postJson("/api/consult", {
+          session_id: currentSessionId,
           model: document.getElementById("chatModel").value,
           system_prompt: document.getElementById("systemPrompt").value,
           prompt: prompt,
           image: imgToSend,
-          history: chatHistory,
         });
 
         window.TehNyaiUI.setBusy(chatSendBtn, false);
         if (res.ok && res.data.ok) {
+          currentSessionId = res.data.session_id || currentSessionId;
           const replyText = res.data.reply || "(Kosong)";
           appendBubble("assistant", replyText, `Model: ${res.data.model || "-"}`, null);
-          chatHistory.push({ role: "user", content: userText }, { role: "assistant", content: replyText });
-          chatHistory = chatHistory.slice(-12);
+          loadSessions(currentSessionId);
         } else {
           appendBubble("assistant", "Error: " + (res.data.error || "Gagal menghubungi model LLM."), "Error", null);
         }
@@ -825,6 +993,7 @@
 
       loadAiSettings();
       loadModels();
+      loadSessions();
       loadKeys();
       loadUsers();
       setInterval(loadKeys, 5000);
